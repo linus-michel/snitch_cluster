@@ -291,6 +291,11 @@ void icp_single_core(float *ref_pc, float *src_pc, int N, int tiles, float *remo
                                                   transformation_matrix[9] * src_1ni +
                                                   transformation_matrix[10] * src_2ni +
                                                   transformation_matrix[11] * src_3ni;
+                    
+                    src_tile[3 * tile_size + i] = transformation_matrix[12] * src_0ni +
+                                                  transformation_matrix[13] * src_1ni +
+                                                  transformation_matrix[14] * src_2ni +
+                                                  transformation_matrix[15] * src_3ni;
                     /* 
                     float res_w = transformation_matrix[12] * src_0ni +
                                   transformation_matrix[13] * src_1ni +
