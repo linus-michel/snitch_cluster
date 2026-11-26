@@ -28,6 +28,7 @@
 #include "icp.h"
 #include "snrt.h"
 #include "data_iter19.h"
+#include "icp_multicore.h"
 
 
 
@@ -61,7 +62,8 @@ int main() {
     float *remote_src = src_pc;
 
 
-    icp_single_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    //icp_single_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    icp_multi_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
 
     snrt_cluster_hw_barrier();
 
