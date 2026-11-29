@@ -15,7 +15,7 @@ void icp_single_core(float *ref_pc, float *src_pc, int N, int tiles, float *remo
 
 
     // TODO: maybe make that this is passed in the function
-    int maxiter = 5;
+    int maxiter = 0;
 
     for (int iterations = 0; iterations < 5; iterations++)
     {
