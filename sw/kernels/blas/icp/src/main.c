@@ -29,6 +29,7 @@
 #include "snrt.h"
 #include "data_iter19.h"
 #include "icp_multicore.h"
+#include "icp_multicore_db.h"
 
 
 
@@ -57,13 +58,14 @@ int main() {
     //print_array(matrix, 9);
     //print_array(U, 9);
     int N = n_points;
-    int tiles = 2;
+    int tiles = 8;
     float *remote_ref = ref_pc;
     float *remote_src = src_pc;
 
 
     //icp_single_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
-    icp_multi_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    //icp_multi_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    //icp_multi_core_db(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
 
     snrt_cluster_hw_barrier();
 
@@ -94,7 +96,6 @@ int main() {
         printf("%f mse\n", mse);
     }
     return mse;
-
 
     return 0;
 }

@@ -52,7 +52,7 @@ void icp_multi_core(float *ref_pc, float *src_pc, int N, int tiles, float *remot
             }
 
             // TEMP
-            snrt_mcycle();
+            //snrt_mcycle();
 
             snrt_cluster_hw_barrier();
 
@@ -80,7 +80,7 @@ void icp_multi_core(float *ref_pc, float *src_pc, int N, int tiles, float *remot
         }
 
         // TEMP
-        snrt_mcycle();
+        //snrt_mcycle();
 
 
         // put local result into shared memory, where the partial centroids are saved as follows: c0_ref, c0_src, c1_ref, c1_src, ...
@@ -169,7 +169,7 @@ void icp_multi_core(float *ref_pc, float *src_pc, int N, int tiles, float *remot
         }
 
         // TEMP
-        snrt_mcycle();
+        //snrt_mcycle();
 
 
         // put local H into shared memory 
@@ -437,7 +437,7 @@ void icp_multi_core(float *ref_pc, float *src_pc, int N, int tiles, float *remot
             snrt_cluster_hw_barrier();
 
             // TEMP
-            snrt_mcycle();
+            //snrt_mcycle();
 
             // writeback transformed tile to memory
             if (snrt_is_dm_core()) {
