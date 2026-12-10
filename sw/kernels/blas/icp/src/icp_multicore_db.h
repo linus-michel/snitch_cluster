@@ -2,7 +2,7 @@
 
 // TODO: maybe rename "tiles" to "num_tiles" to be consistent with gemm
 // TODO: fix function signature arguments (ref_pc, src_pc are unused currently I think)
-void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *remote_ref, float *remote_src)
+void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles, float *remote_ref, float *remote_src)
 {
     // ref_pc: reference point cloud
     // src_pc: source point cloud
@@ -15,7 +15,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
     
     // calculate tile_size and allocate space on the TCDM for a src_pc and ref_pc tile as both are needed simultaneously later on
-    int tile_size = N / tiles;          // points per tile
+    const uint32_t tile_size = N / tiles;          // points per tile
 
     // two copies of each buffer for double-buffering
     float *ref_tile[2];
@@ -39,11 +39,18 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
     float *partial_H = shared_base;
     float *shared_H = shared_base;
 
+    // transformation step full TCDM stuff
+    uint32_t trans_tiles = tiles/2;
+    uint32_t trans_tile_size = tile_size * 2;
+    float *trans_src[2];
+    trans_src[0] = ref_tile[0];
+    trans_src[1] = ref_tile[0] + 4 * trans_tile_size;
+
 
     // TODO: maybe make that this is passed in the function
-    int maxiter = 0;
+    uint32_t maxiter = 0;
 
-    for (int iterations = 0; iterations < 5; iterations++)
+    for (uint32_t iterations = 0; iterations < 5; iterations++)
     {
         // calculate centroids
         float centroid_ref_pc[3] = {0.0f, 0.0f, 0.0f};
@@ -55,9 +62,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
         const uint32_t core_num = snrt_cluster_compute_core_num();
 
         // calculate the sum of all points for each tile
-        for (int t = 0; t < tiles+1; t++) {
-            int dma_in_i = t;
-            int comp_i = t - 1;
+        for (uint32_t t = 0; t < tiles+1; t++) {
+            uint32_t dma_in_i = t;
+            uint32_t comp_i = t - 1;
 
             // stream tile dma_in_i into buffer dma_in_i % 2
             if (snrt_is_dm_core() && dma_in_i < tiles) {
@@ -70,16 +77,20 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             if (snrt_is_compute_core() && comp_i >= 0 && comp_i < tiles) {
                 const uint32_t core_idx = snrt_cluster_core_idx();
 
+                // TODO: maybe remove these
+                uint32_t two_tile = 2 * tile_size;
+                uint32_t buffer_select = comp_i % 2;
+
                 // need to drop homogeneous coordinates for the following computations
                 // sum all points locally per core
-                for (int i = core_idx; i < tile_size; i += core_num) {
-                    centroid_ref_pc[0] += ref_tile[comp_i % 2][0 * tile_size + i];
-                    centroid_ref_pc[1] += ref_tile[comp_i % 2][1 * tile_size + i];
-                    centroid_ref_pc[2] += ref_tile[comp_i % 2][2 * tile_size + i];
+                for (uint32_t i = core_idx; i < tile_size; i += core_num) {
+                    centroid_ref_pc[0] += ref_tile[buffer_select][i];
+                    centroid_ref_pc[1] += ref_tile[buffer_select][tile_size + i];
+                    centroid_ref_pc[2] += ref_tile[buffer_select][two_tile + i];
 
-                    centroid_src_pc[0] += src_tile[comp_i % 2][0 * tile_size + i];
-                    centroid_src_pc[1] += src_tile[comp_i % 2][1 * tile_size + i];
-                    centroid_src_pc[2] += src_tile[comp_i % 2][2 * tile_size + i];
+                    centroid_src_pc[0] += src_tile[buffer_select][i];
+                    centroid_src_pc[1] += src_tile[buffer_select][tile_size + i];
+                    centroid_src_pc[2] += src_tile[buffer_select][two_tile + i];
                 }
 
                 //printf("centroid_calc: core %i\n", core_idx);
@@ -95,7 +106,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // put local result into shared memory, where the partial centroids are saved as follows: c0_ref, c0_src, c1_ref, c1_src, ...
         if (snrt_is_compute_core()) {
-            for (int i = 0; i <  3; i++) {
+            for (uint32_t i = 0; i <  3; i++) {
                 const uint32_t core_idx = snrt_cluster_core_idx();
 
                 partial_centroids[core_idx * 6 + i] = centroid_ref_pc[i];
@@ -108,9 +119,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // sum up all partial centroids and divide them by N to get the center of the point clouds
         if (snrt_cluster_core_idx() == 0) {
-            for (int i = 0; i < 6; i++) {
+            for (uint32_t i = 0; i < 6; i++) {
                 float sum = 0.0f;
-                for (int c = 0; c < core_num; c++) {
+                for (uint32_t c = 0; c < core_num; c++) {
                     sum += partial_centroids[c * 6 + i];
                 }
                 shared_centroid[i] = sum / N;
@@ -125,7 +136,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // stream result to other cores
         if (snrt_is_compute_core()) {
-            for (int i = 0; i < 3; i++) {
+            for (uint32_t i = 0; i < 3; i++) {
                 centroid_ref_pc[i] = shared_centroid[i];
                 centroid_src_pc[i] = shared_centroid[3 + i];
             }
@@ -136,9 +147,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // for every tile, center points in tile and calculate partial H
         float H[9] = {0.0f};
-        for (int t = 0; t < tiles + 1; t++) {
-            int dma_in_i = t;
-            int comp_i = t - 1;
+        for (uint32_t t = 0; t < tiles + 1; t++) {
+            uint32_t dma_in_i = t;
+            uint32_t comp_i = t - 1;
 
             // stream tile dma_in_i into buffer dma_in_i % 2
             if (snrt_is_dm_core() && dma_in_i < tiles) {
@@ -150,23 +161,25 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             // calculations
             if (snrt_is_compute_core() && comp_i >= 0 && comp_i < tiles) {
                 const uint32_t core_idx = snrt_cluster_core_idx();
+                
+                uint32_t buffer_select = comp_i % 2;
 
                 // center points in tiles
-                for (int p = core_idx; p < tile_size; p += core_num) {
+                for (uint32_t p = core_idx; p < tile_size; p += core_num) {
                     // center point p from ref_tile
                     float ref_point[3];
-                    ref_point[0] = ref_tile[comp_i % 2][0 * tile_size + p] - centroid_ref_pc[0];
-                    ref_point[1] = ref_tile[comp_i % 2][1 * tile_size + p] - centroid_ref_pc[1];
-                    ref_point[2] = ref_tile[comp_i % 2][2 * tile_size + p] - centroid_ref_pc[2];
+                    ref_point[0] = ref_tile[buffer_select][0 * tile_size + p] - centroid_ref_pc[0];
+                    ref_point[1] = ref_tile[buffer_select][1 * tile_size + p] - centroid_ref_pc[1];
+                    ref_point[2] = ref_tile[buffer_select][2 * tile_size + p] - centroid_ref_pc[2];
 
                     // center point p from src_tile
                     float src_point[3];
-                    src_point[0] = src_tile[comp_i % 2][0 * tile_size + p] - centroid_src_pc[0];
-                    src_point[1] = src_tile[comp_i % 2][1 * tile_size + p] - centroid_src_pc[1];
-                    src_point[2] = src_tile[comp_i % 2][2 * tile_size + p] - centroid_src_pc[2];
+                    src_point[0] = src_tile[buffer_select][0 * tile_size + p] - centroid_src_pc[0];
+                    src_point[1] = src_tile[buffer_select][1 * tile_size + p] - centroid_src_pc[1];
+                    src_point[2] = src_tile[buffer_select][2 * tile_size + p] - centroid_src_pc[2];
 
                     // calculate partial H = sum(src*ref^T) from the centered points
-                    for (int i = 0; i < 3; i++) {
+                    for (uint32_t i = 0; i < 3; i++) {
                         H[3 * i + 0] += ref_point[0] * src_point[i];
                         H[3 * i + 1] += ref_point[1] * src_point[i];
                         H[3 * i + 2] += ref_point[2] * src_point[i];
@@ -183,7 +196,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // put local H into shared memory 
         if (snrt_is_compute_core()) {
-            for (int i = 0; i < 9; i++) {
+            for (uint32_t i = 0; i < 9; i++) {
                 const uint32_t core_idx = snrt_cluster_core_idx();
 
                 partial_H[core_idx * 9 + i] = H[i];
@@ -195,9 +208,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // add up all the partial H to form the final H matrix
         if (snrt_cluster_core_idx() == 0) {
-            for (int i = 0; i < 9; i++) {
+            for (uint32_t i = 0; i < 9; i++) {
                 float sum = 0.0f;
-                for (int c = 0; c < core_num; c++) {
+                for (uint32_t c = 0; c < core_num; c++) {
                     sum += partial_H[c * 9 + i];
                 }
                 shared_H[i] = sum;
@@ -210,7 +223,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // stream resulting H to other cores
         if (snrt_is_compute_core()) {
-            for (int i = 0; i < 9; i++) {
+            for (uint32_t i = 0; i < 9; i++) {
                 H[i] = shared_H[i];
             }
         }
@@ -232,9 +245,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             
             // calculate S = HTH    -   works
             float S[9];
-            for (int i = 0; i < 3; i++)
+            for (uint32_t i = 0; i < 3; i++)
             {
-                for (int j = 0; j < 3; j++)
+                for (uint32_t j = 0; j < 3; j++)
                 {
                     S[j * 3 + i] = (H[0 + i] * H[0 + j] + H[3 + i] * H[3 + j] + H[6 + i] * H[6 + j]);
                 }
@@ -250,10 +263,10 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
             // order the eigenvalues by size in descending order:
             // first find the right order
-            int a = 0;
-            int b = 1;
-            int c = 2;
-            int t = 0;
+            uint32_t a = 0;
+            uint32_t b = 1;
+            uint32_t c = 2;
+            uint32_t t = 0;
 
             // ensures a > b
             if (S[3 * a + a] < S[3 * b + b]) {
@@ -282,10 +295,10 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             // 0 3 0
             // 0 0 1
 
-            int order[3] = {a, b, c};
+            uint32_t order[3] = {a, b, c};
             float V_ordered[9];
-            for (int i = 0; i < 3; i++) {
-                for (int j = 0; j < 3; j++) {
+            for (uint32_t i = 0; i < 3; i++) {
+                for (uint32_t j = 0; j < 3; j++) {
                     V_ordered[3 * j + i] = V[j * 3 + order[i]];
                 }
             }
@@ -296,9 +309,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
                           0, 0, 1};
             
             // calculate U by using Ui = 1/Si * HVi
-            for (int j = 0; j < 3; j++) {
+            for (uint32_t j = 0; j < 3; j++) {
                 float sigma = sqrtf(S[order[j] * 3 + order[j]]);
-                for (int i = 0; i < 3; i++) {
+                for (uint32_t i = 0; i < 3; i++) {
                     // TODO: divide by 0 issues if sigma is small, problem for later
                     U[3 * i + j] = (1 / sigma) * (H[3 * i + 0] * V_ordered[3 * 0 + j] + H[3 * i + 1] * V_ordered[3 * 1 + j] + H[3 * i + 2] * V_ordered[3 * 2 + j]);
                 }
@@ -307,9 +320,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
             // calculate X=VU^T
             float X[9];
-            for (int i = 0; i < 3; i++)
+            for (uint32_t i = 0; i < 3; i++)
             {
-                for (int j = 0; j < 3; j++)
+                for (uint32_t j = 0; j < 3; j++)
                 {
                     X[3 * i + j] = V_ordered[3 * i + 0] * U[3 * j + 0] + V_ordered[3 * i + 1] * U[3 * j + 1] + V_ordered[3 * i + 2] * U[3 * j + 2];
                 }
@@ -325,8 +338,8 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
                 V_ordered[5] = V_ordered[5] * -1;
                 V_ordered[8] = V_ordered[8] * -1;
 
-                for (int i = 0; i < 3; i++) {
-                    for (int j = 0; j < 3; j++)
+                for (uint32_t i = 0; i < 3; i++) {
+                    for (uint32_t j = 0; j < 3; j++)
                     {
                         X[3 * i + j] = V_ordered[3 * i + 0] * U[3 * j + 0] + V_ordered[3 * i + 1] * U[3 * j + 1] + V_ordered[3 * i + 2] * U[3 * j + 2];
                     }
@@ -334,14 +347,14 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             }
 
             // calculate rotation matrix
-            for (int i = 0; i < 9; i++) {
+            for (uint32_t i = 0; i < 9; i++) {
                 rotation_matrix[i] = X[i];
             }
 
             // calculate translation vector
             // first apply the rotation matrix to the centroid of the source pointcloud
             float rotated_src_centroid[3];
-            for (int i = 0; i < 3; i++)
+            for (uint32_t i = 0; i < 3; i++)
             {
                 rotated_src_centroid[i] = rotation_matrix[3 * i + 0] * centroid_src_pc[0] +
                                           rotation_matrix[3 * i + 1] * centroid_src_pc[1] +
@@ -368,7 +381,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             };
 
             // put the transformation matrix into shared memory
-            for (int i = 0; i < 16; i++) {
+            for (uint32_t i = 0; i < 16; i++) {
                 shared_base[i] = transformation_matrix[i];
             }
         }
@@ -379,7 +392,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
 
         // stream transformation matrix to all cores
         if (snrt_is_compute_core()) {
-            for (int i = 0; i < 16; i++) {
+            for (uint32_t i = 0; i < 16; i++) {
                 transformation_matrix[i] = shared_base[i];
             }
         }
@@ -397,44 +410,45 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
         // notes: stream tile to TCDM -> inplace transformation application -> stream result out of TCDM -> repeat
         // TODO: use full TCDM here!
 
-        for (int t = 0; t < tiles + 2; t++) {
-            int dma_in_i = t;
-            int comp_i = t - 1;
-            int dma_out_i = t - 2;
+        for (uint32_t t = 0; t < trans_tiles + 2; t++) {
+            uint32_t dma_in_i = t;
+            uint32_t comp_i = t - 1;
+            uint32_t dma_out_i = t - 2;
 
             // writeback transformed tile to memory
-            if (snrt_is_dm_core() && dma_out_i >= 0 && dma_out_i < tiles) {
-                snrt_dma_start_2d(remote_src + (dma_out_i * tile_size), src_tile[dma_out_i % 2], tile_size * sizeof(float), N * sizeof(float), tile_size * sizeof(float), 4);
+            if (snrt_is_dm_core() && dma_out_i >= 0 && dma_out_i < trans_tiles) {
+                snrt_dma_start_2d(remote_src + (dma_out_i * trans_tile_size), trans_src[dma_out_i % 2], trans_tile_size * sizeof(float), N * sizeof(float), trans_tile_size * sizeof(float), 4);
                 snrt_dma_wait_all();
             }
 
 
-            if (snrt_is_compute_core() && comp_i >= 0 && comp_i < tiles) {
+            if (snrt_is_compute_core() && comp_i >= 0 && comp_i < trans_tiles) {
                 const uint32_t core_idx = snrt_cluster_core_idx();
+                uint32_t buffer_select = comp_i % 2;
 
-                for (int i = core_idx; i < tile_size; i += core_num) {
-                    float src_0ni = src_tile[comp_i % 2][0 * tile_size + i];
-                    float src_1ni = src_tile[comp_i % 2][1 * tile_size + i];
-                    float src_2ni = src_tile[comp_i % 2][2 * tile_size + i];
-                    float src_3ni = src_tile[comp_i % 2][3 * tile_size + i];
+                for (uint32_t i = core_idx; i < trans_tile_size; i += core_num) {
+                    float src_0ni = trans_src[buffer_select][i];    // 0 * tile_size + i = i
+                    float src_1ni = trans_src[buffer_select][trans_tile_size + i];
+                    float src_2ni = trans_src[buffer_select][2 * trans_tile_size + i];
+                    float src_3ni = trans_src[buffer_select][3 * trans_tile_size + i];
 
-                    src_tile[comp_i % 2][0 * tile_size + i] = transformation_matrix[0] * src_0ni +
-                                                              transformation_matrix[1] * src_1ni +
-                                                              transformation_matrix[2] * src_2ni +
-                                                              transformation_matrix[3] * src_3ni;
-                    src_tile[comp_i % 2][1 * tile_size + i] = transformation_matrix[4] * src_0ni +
-                                                              transformation_matrix[5] * src_1ni +
-                                                              transformation_matrix[6] * src_2ni +
-                                                              transformation_matrix[7] * src_3ni;
-                    src_tile[comp_i % 2][2 * tile_size + i] = transformation_matrix[8] * src_0ni +
-                                                              transformation_matrix[9] * src_1ni +
-                                                              transformation_matrix[10] * src_2ni +
-                                                              transformation_matrix[11] * src_3ni;
+                    trans_src[comp_i % 2][0 * trans_tile_size + i] = transformation_matrix[0] * src_0ni +
+                                                                    transformation_matrix[1] * src_1ni +
+                                                                    transformation_matrix[2] * src_2ni +
+                                                                    transformation_matrix[3] * src_3ni;
+                    trans_src[comp_i % 2][1 * trans_tile_size + i] = transformation_matrix[4] * src_0ni +
+                                                                    transformation_matrix[5] * src_1ni +
+                                                                    transformation_matrix[6] * src_2ni +
+                                                                    transformation_matrix[7] * src_3ni;
+                    trans_src[comp_i % 2][2 * trans_tile_size + i] = transformation_matrix[8] * src_0ni +
+                                                                    transformation_matrix[9] * src_1ni +
+                                                                    transformation_matrix[10] * src_2ni +
+                                                                    transformation_matrix[11] * src_3ni;
                     
-                    src_tile[comp_i % 2][3 * tile_size + i] = transformation_matrix[12] * src_0ni +
-                                                              transformation_matrix[13] * src_1ni +
-                                                              transformation_matrix[14] * src_2ni +
-                                                              transformation_matrix[15] * src_3ni;
+                    trans_src[comp_i % 2][3 * trans_tile_size + i] = transformation_matrix[12] * src_0ni +
+                                                                    transformation_matrix[13] * src_1ni +
+                                                                    transformation_matrix[14] * src_2ni +
+                                                                    transformation_matrix[15] * src_3ni;
                 }
             }
 
@@ -444,11 +458,12 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, int N, int tiles, float *re
             // TEMP
             //snrt_mcycle();
 
-            if (snrt_is_dm_core() && dma_in_i < tiles) {
-                snrt_dma_start_2d(src_tile[dma_in_i % 2], remote_src + (dma_in_i * tile_size), tile_size * sizeof(float), tile_size * sizeof(float), N * sizeof(float), 4);
+            if (snrt_is_dm_core() && dma_in_i < trans_tiles) {
+                snrt_dma_start_2d(trans_src[dma_in_i % 2], remote_src + (dma_in_i * trans_tile_size), trans_tile_size * sizeof(float), trans_tile_size * sizeof(float), N * sizeof(float), 4);
                 snrt_dma_wait_all();
             }
 
+            snrt_fpu_fence();
             snrt_cluster_hw_barrier();
         }    
 

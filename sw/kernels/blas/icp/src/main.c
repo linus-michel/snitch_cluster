@@ -12,18 +12,19 @@
 #include "svd.h"
 #include "icp.h"
 #include "snrt.h"
-//#include "4x24000_data_iter0.h" // big dataset
-#include "4x8000_data_iter0.h"  //medium dataset
-//#include "data_iter19.h"      // small dataset
+//#include "4x24000_data_iter0.h" // big dataset, 15 tiles
+//#include "4x8000_data_iter0.h"  //medium dataset, 8 tiles
+#include "data_iter19.h"      // small dataset, 2 or 8 tiles
 #include "icp_multicore.h"
 #include "icp_multicore_db.h"
 #include "icp_multicore_db_corenumber_testing.h"
+#include "icp_multicore_db_optimized.h"
 
 
 
 int main() {
     int N = n_points;
-    int tiles = 15;
+    int tiles = 2;
     float *remote_ref = ref_pc;
     float *remote_src = src_pc;
 
@@ -44,7 +45,11 @@ int main() {
 
     //icp_single_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
     //icp_multi_core(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
-    icp_multi_core_db(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    //icp_multi_core_db(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, result, result);
+    snrt_mcycle();
+    icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    snrt_mcycle();
 
     //icp_corenumber_test(ref_pc, src_pc, N, tiles, remote_ref, remote_src, 8);
 
