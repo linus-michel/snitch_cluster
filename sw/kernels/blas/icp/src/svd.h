@@ -17,7 +17,7 @@ void jacobi_SVD_3x3(float matrix[9], float U[9]){
         for (int i = 0; i < 3; i++) {
             for (int j = 0; j < 3; j++) {
                 if (!(i == j)) {
-                    if (fabs(matrix[i * 3 + j]) > fabs(matrix[i_coord * 3 + j_coord])) {
+                    if (fabsf(matrix[i * 3 + j]) > fabsf(matrix[i_coord * 3 + j_coord])) {
                         i_coord = i;
                         j_coord = j;   
                     }
@@ -25,7 +25,7 @@ void jacobi_SVD_3x3(float matrix[9], float U[9]){
             }
         }
 
-        if (fabs(matrix[i_coord * 3 + j_coord]) < tolerance) {
+        if (fabsf(matrix[i_coord * 3 + j_coord]) < tolerance) {
             break;
         }
 

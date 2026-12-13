@@ -52,6 +52,9 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
 
     for (uint32_t iterations = 0; iterations < 5; iterations++)
     {
+        // PERF
+        snrt_mcycle();
+
         // calculate centroids
         float centroid_ref_pc[3] = {0.0f, 0.0f, 0.0f};
         float centroid_src_pc[3] = {0.0f, 0.0f, 0.0f};
@@ -145,6 +148,10 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
         snrt_cluster_hw_barrier();
 
 
+        // PERF
+        snrt_mcycle();
+
+
         // for every tile, center points in tile and calculate partial H
         float H[9] = {0.0f};
         for (uint32_t t = 0; t < tiles + 1; t++) {
@@ -229,6 +236,10 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
         }
 
         snrt_cluster_hw_barrier();
+
+
+        // PERF
+        snrt_mcycle();
 
 
         // TODO: clean up these variables (check if they are still needed here)
@@ -466,6 +477,11 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
             snrt_fpu_fence();
             snrt_cluster_hw_barrier();
         }    
+
+
+        // PERF
+        snrt_mcycle();
+
 
         // convergence check
         // TODO: implement convergence check
