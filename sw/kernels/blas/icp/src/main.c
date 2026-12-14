@@ -15,11 +15,12 @@
 //#include "4x24000_data_iter0.h" // big dataset, 15 tiles
 //#include "4x8000_data_iter0.h"  //medium dataset, 8 tiles
 //#include "data_iter19.h"      // small dataset, 2 or 8 tiles
-#include "512_points.h"
+#include "512_points.h"   // 2 tiles
 #include "icp_multicore.h"
 #include "icp_multicore_db.h"
 #include "icp_multicore_db_corenumber_testing.h"
 #include "icp_multicore_db_optimized.h"
+#include "icp_multicore_db_optimized_algorithmically.h"
 
 
 
@@ -53,13 +54,16 @@ int main() {
     //snrt_mcycle();
     //icp_multi_core_db(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
     //snrt_mcycle();
-    
 
+    icp_multi_core_db_optimized_algorithmically(ref_pc, src_pc, N, tiles, result, result);
+    snrt_mcycle();
+    icp_multi_core_db_optimized_algorithmically(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    snrt_mcycle();
 
     
-    icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, result, result);
+    //icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, result, result);
     //snrt_mcycle();
-    icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
+    //icp_multi_core_db_optimized(ref_pc, src_pc, N, tiles, remote_ref, remote_src);
     //snrt_mcycle();
     
     

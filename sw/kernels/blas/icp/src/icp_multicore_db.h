@@ -53,7 +53,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
     for (uint32_t iterations = 0; iterations < 5; iterations++)
     {
         // PERF
-        snrt_mcycle();
+        //snrt_mcycle();
 
         // calculate centroids
         float centroid_ref_pc[3] = {0.0f, 0.0f, 0.0f};
@@ -103,9 +103,6 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
             snrt_cluster_hw_barrier();
         }
 
-        // TEMP
-        //snrt_mcycle();
-
 
         // put local result into shared memory, where the partial centroids are saved as follows: c0_ref, c0_src, c1_ref, c1_src, ...
         if (snrt_is_compute_core()) {
@@ -149,7 +146,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
 
 
         // PERF
-        snrt_mcycle();
+        //snrt_mcycle();
 
 
         // for every tile, center points in tile and calculate partial H
@@ -197,9 +194,6 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
             snrt_cluster_hw_barrier();
         }
 
-        // TEMP
-        //snrt_mcycle();
-
 
         // put local H into shared memory 
         if (snrt_is_compute_core()) {
@@ -239,7 +233,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
 
 
         // PERF
-        snrt_mcycle();
+        //snrt_mcycle();
 
 
         // TODO: clean up these variables (check if they are still needed here)
@@ -466,9 +460,6 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
             //snrt_fpu_fence();
             //snrt_cluster_hw_barrier();
 
-            // TEMP
-            //snrt_mcycle();
-
             if (snrt_is_dm_core() && dma_in_i < trans_tiles) {
                 snrt_dma_start_2d(trans_src[dma_in_i % 2], remote_src + (dma_in_i * trans_tile_size), trans_tile_size * sizeof(float), trans_tile_size * sizeof(float), N * sizeof(float), 4);
                 snrt_dma_wait_all();
@@ -480,7 +471,7 @@ void icp_multi_core_db(float *ref_pc, float *src_pc, uint32_t N, uint32_t tiles,
 
 
         // PERF
-        snrt_mcycle();
+        //snrt_mcycle();
 
 
         // convergence check
