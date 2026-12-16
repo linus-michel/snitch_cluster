@@ -12,10 +12,10 @@
 #include "svd.h"
 #include "icp.h"
 #include "snrt.h"
-//#include "4x24000_data_iter0.h" // big dataset, 15 tiles
+#include "4x24000_data_iter0.h" // big dataset, 15 tiles
 //#include "4x8000_data_iter0.h"  //medium dataset, 8 tiles
 //#include "data_iter19.h"      // small dataset, 2 or 8 tiles
-#include "512_points.h"   // 2 tiles
+//#include "512_points.h"   // 2 tiles
 #include "icp_multicore.h"
 #include "icp_multicore_db.h"
 #include "icp_multicore_db_corenumber_testing.h"
@@ -26,7 +26,7 @@
 
 int main() {
     int N = n_points;
-    int tiles = 2;
+    int tiles = 15;
     float *remote_ref = ref_pc;
     float *remote_src = src_pc;
 
